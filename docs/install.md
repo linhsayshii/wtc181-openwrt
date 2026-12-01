@@ -252,9 +252,12 @@ Between the first erase and the table write the slot is invalid. A power cut the
 `factory_boot` boot stock and set `boot_flag` to 1. OpenWrt then has to be installed
 again with steps 5 to 9.
 
-Tested: one upgrade with the configuration kept, while the slot still held the stock
-`normal_boot`. Not tested: upgrade from LuCI, `-n`, and an upgrade with the reset-button
-`normal_boot_bak` in flash.
+Tested: two upgrades with the configuration kept, one while the slot still held the
+stock `normal_boot` and one with the reset-button `normal_boot_bak` in flash. After the
+second one `normal_boot_bak` and its MD5 in the table were unchanged, the overlay was a
+new file system (new UBIFS UUID) and the configuration files had the MD5 values from
+before. That run installed the firmware that was already running, and its UART output
+was not recorded. Not tested: upgrade from LuCI, `-n`.
 
 ## Bootloader copy only
 

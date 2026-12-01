@@ -119,10 +119,19 @@ The owner asked for a way into recovery or U-Boot by holding reset.
   from OpenWrt and read back. Warm reboot: both MD5 checks "ok", normal boot. Power-on
   with the button held: recovery image from TFTP. Reboot from there: normal boot.
 
+## Image tool and sysupgrade with the patched bootloader copy (2026-12-01)
+
+- `tools/wtc181_image2.py build` makes the reset-button pair by default; its output for
+  build5 equals the slot in flash.
+- One real `sysupgrade` of build5 over itself with the reset-button pair in flash. Dry
+  run of the script's table builder first: same 208 bytes as the table in flash. After
+  the run: same MD5 for `normal_boot_bak`, table, kernel and rootfs, a new UBIFS UUID
+  on the overlay, same MD5 for the kept configuration files. No UART log: a terminal
+  program held the serial port.
+
 ## Open
 
-- `sysupgrade` with the reset-button `normal_boot_bak` in flash, and `slp` in its 5 s
-  window.
+- `slp` in the 5 s window of the reset-button `normal_boot_bak`.
 
 - `sysupgrade` from LuCI and with `-n`.
 - Going back to stock by writing `boot_flag` from OpenWrt.

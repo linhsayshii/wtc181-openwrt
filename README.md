@@ -19,7 +19,7 @@ unit only. Addresses, offsets and MD5 values belong to its bootloader build
 | Serial console (57600 8N1) | works |
 | LED (green/red) and both buttons | work |
 | MAC addresses | same scheme as stock |
-| `sysupgrade` | works, tested with config kept; not tested from LuCI or with `-n` |
+| `sysupgrade` | works, tested with config kept, also with the reset-button bootloader copy; not tested from LuCI or with `-n` |
 | Going back to stock by rewriting `boot_flag` | not tested from OpenWrt |
 | Recovery by holding the reset button (patched `normal_boot`) | works, warm and cold; needs a TFTP server at 192.168.1.10 |
 

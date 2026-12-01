@@ -115,13 +115,12 @@ Then the pair was written to flash (see "Installing it") and started by `factory
 | Warm reboot, button not held | `factory_boot` printed "ok" for the uboot MD5 and for kernel and romfs, OpenWrt booted, `boot_flag` stayed 2 |
 | Power-on with the button held, TFTP server running | Same two "ok" lines, LED red, image loaded and unpacked, OpenWrt initramfs came up |
 | Warm reboot out of the initramfs, button not held | Normal boot into OpenWrt with its overlay |
+| `sysupgrade` with the configuration kept | Booted again from flash. `normal_boot_bak` and the table's MD5 for it were unchanged, the overlay was recreated, the configuration was restored |
 
 Not tested:
 
 - `slp` in the 5 s window of the final version.
 - Power-on with the button held and no TFTP server.
-- `sysupgrade` with the patched pair in flash. The upgrade script copies the
-  `normal_boot` MD5 from the table that is in flash, so it should keep working.
 
 ## Trying it from RAM
 
