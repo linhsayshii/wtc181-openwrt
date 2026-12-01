@@ -1,0 +1,30 @@
+# Flash dumps: vendor code, this unit's calibration data, MAC and settings
+mtd_backup/**
+!mtd_backup/full/
+mtd_backup/full/*
+!mtd_backup/full/README.md
+!mtd_backup/full/SHA256SUMS
+!mtd_backup/full/proc_mtd.txt
+
+# Extracted stock firmware (proprietary, contains vendor keys)
+/firmware/
+
+# Built images and work files
+openwrt/firmware/*
+!openwrt/firmware/README.md
+openwrt/work/
+openwrt/files/
+
+# UART and test logs: MAC addresses, serials, neighbouring networks
+/logs/
+
+# Stock config backups and their decrypted form (device passwords)
+webcfg/*.bin
+webcfg/*.dec
+
+# Generated or unit-specific
+tools/unlock_payload.bin
+tools/crack_root.sh
+__pycache__/
+*.pyc
+.DS_Store

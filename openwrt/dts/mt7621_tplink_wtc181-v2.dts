@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "mt7621.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
+/ {
+	compatible = "tplink,wtc181-v2", "mediatek,mt7621-soc";
+	model = "TP-Link WTC181 V2";
+
+	aliases {
+		label-mac-device = &gmac0;
+		led-boot = &led_status_green;
+		led-failsafe = &led_status_red;
+		led-running = &led_status_green;
+		led-upgrade = &led_status_red;
+	};
+
+	chosen {
+		/*
+		 * The console header is the UART at 0x1e000c00: ttyS0 here, "ttyS1" in the
+		 * stock kernel. mtdblock12 is "owrt_rootfs"; the number follows the order
+		 * of the partitions below. The label "rootfs" is avoided on purpose, see
+		 * the partition comment.
+		 */
+		bootargs = "console=ttyS0,57600n8 root=/dev/mtdblock12 rootfstype=squashfs";
+	};
+
+	/*
+	 * GPIO numbers come from the stock firmware (/bin/dms: gpioRequest 3 and 4 for the
+	 * system and mesh LED, 6 for the mesh/pair button, 8 for the reset button).
+	 * The front LED is one two-colour LED; polarity and colours were checked on the
+	 * device: GPIO 3 high = green, GPIO 4 high = red, both = amber.
+	 */
+	leds {
+		compatible = "gpio-leds";
+
+		led_status_green: led-0 {
+			label = "green:status";
+			gpios = <&gpio 3 GPIO_ACTIVE_HIGH>;
+		};
+
+		led_status_red: led-1 {
+			label = "red:status";
+			gpios = <&gpio 4 GPIO_ACTIVE_HIGH>;
+		};
+	};
+
+	keys {
+		compatible = "gpio-keys";
+
+		reset {
+			label = "reset";
+			gpios = <&gpio 8 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+		};
+
+		wps {
+			label = "wps";
+			gpios = <&gpio 6 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+		};
+	};
+};
+
+&nand {
+	status = "okay";
+
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		/*
+		 * Real NAND layout, taken from the partition table at 0x6c0000 and
+		 * the stock kernel log. The areas between partitions are unused.
+		 * factory_boot checks the MD5 of normal_boot and of kernel+rootfs
+		 * against the table on every boot, so those ranges must stay static.
+		 *
+		 * Stage: installed layout. OpenWrt lives in the image_2 slot; the stock
+		 * image_1 slot and everything shared with it stay read-only.
+		 * - owrt_kernel and owrt_rootfs are inside the MD5-checked range. Any
+		 *   write there needs a new MD5 in fw_table_bak (tools/wtc181_image2.py).
+		 * - owrt_rootfs must not be labelled "rootfs": the kernel would split a
+		 *   "rootfs_data" partition off its tail and mount_root would format it,
+		 *   which breaks the MD5 and makes factory_boot fall back to stock.
+		 * - "ubi" is only auto-attached when it already starts with a UBI header,
+		 *   so booting this DTS on a flash without OpenWrt writes nothing.
+		 */
+
+		partition@0 {
+			label = "factory_boot";
+			reg = <0x0 0x40000>;
+			read-only;
+		};
+
+		partition@140000 {
+			label = "factory_info";
+			reg = <0x140000 0x20000>;
+			read-only;
+
+			nvmem-layout {
+				compatible = "fixed-layout";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				macaddr_factory_info_1c: macaddr@1c {
+					compatible = "mac-base";
+					reg = <0x1c 0x6>;
+					#nvmem-cell-cells = <1>;
+				};
+			};
+		};
+
+		partition@260000 {
+			label = "art";
+			reg = <0x260000 0x20000>;
+			read-only;
+
+			nvmem-layout {
+				compatible = "fixed-layout";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				eeprom_art_0: eeprom@0 {
+					reg = <0x0 0xe00>;
+				};
+			};
+		};
+
+		partition@380000 {
+			label = "config";
+			reg = <0x380000 0x200000>;
+			read-only;
+		};
+
+		partition@580000 {
+			label = "normal_boot";
+			reg = <0x580000 0x20000>;
+			read-only;
+		};
+
+		partition@6c0000 {
+			label = "fw_table";
+			reg = <0x6c0000 0x20000>;
+			read-only;
+		};
+
+		partition@7c0000 {
+			label = "stock_kernel";
+			reg = <0x7c0000 0x400000>;
+			read-only;
+		};
+
+		partition@fc0000 {
+			label = "stock_rootfs";
+			reg = <0xfc0000 0x600000>;
+			read-only;
+		};
+
+		partition@4000000 {
+			label = "boot_flag";
+			reg = <0x4000000 0x20000>;
+		};
+
+		partition@4580000 {
+			label = "normal_boot_bak";
+			reg = <0x4580000 0x20000>;
+		};
+
+		partition@46c0000 {
+			label = "fw_table_bak";
+			reg = <0x46c0000 0x20000>;
+		};
+
+		partition@47c0000 {
+			label = "owrt_kernel";
+			reg = <0x47c0000 0x400000>;
+		};
+
+		partition@4fc0000 {
+			label = "owrt_rootfs";
+			reg = <0x4fc0000 0x600000>;
+		};
+
+		/* Erased in the stock dumps. Holds the OpenWrt overlay (volume rootfs_data). */
+		partition@55c0000 {
+			label = "ubi";
+			reg = <0x55c0000 0x1440000>;
+		};
+
+		partition@6a00000 {
+			label = "stock_rootfs_data";
+			reg = <0x6a00000 0x1580000>;
+			read-only;
+		};
+	};
+};
+
+&state_default {
+	gpio {
+		groups = "i2c", "uart2", "uart3";
+		function = "gpio";
+	};
+};
+
+&pcie {
+	status = "okay";
+};
+
+&pcie0 {
+	wifi@0,0 {
+		compatible = "mediatek,mt76";
+		reg = <0x0000 0 0 0 0>;
+		nvmem-cells = <&eeprom_art_0>;
+		nvmem-cell-names = "eeprom";
+		mediatek,disable-radar-background;
+	};
+};
+
+&pcie1 {
+	wifi@0,0 {
+		compatible = "mediatek,mt76";
+		reg = <0x0000 0 0 0 0>;
+		/*
+		 * mt76 in 23.05 reads the MAC from the device node only, so both bands
+		 * get base+1 here (stock 2.4 GHz). The 5 GHz phy is set to base+2 in
+		 * /etc/hotplug.d/ieee80211/10_fix_wifi_mac.
+		 */
+		nvmem-cells = <&eeprom_art_0>, <&macaddr_factory_info_1c 1>;
+		nvmem-cell-names = "eeprom", "mac-address";
+		mediatek,disable-radar-background;
+	};
+};
+
+&gmac0 {
+	nvmem-cells = <&macaddr_factory_info_1c 0>;
+	nvmem-cell-names = "mac-address";
+};
+
+/*
+ * The four jacks are switch ports 3, 2, 1, 0 from left to right, seen from the back
+ * (checked by moving a cable). Switch port 4 has no jack and the second GMAC is not
+ * used. The jacks carry no labels: stock detects the WAN port at run time. Here the
+ * leftmost jack is WAN and gets base+1 like the stock WAN; the LAN ports share the
+ * base MAC with the bridge, as on every DSA board.
+ */
+&switch0 {
+	ports {
+		port@0 {
+			status = "okay";
+			label = "lan3";
+		};
+
+		port@1 {
+			status = "okay";
+			label = "lan2";
+		};
+
+		port@2 {
+			status = "okay";
+			label = "lan1";
+		};
+
+		port@3 {
+			status = "okay";
+			label = "wan";
+			nvmem-cells = <&macaddr_factory_info_1c 1>;
+			nvmem-cell-names = "mac-address";
+		};
+	};
+};
