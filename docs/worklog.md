@@ -130,6 +130,9 @@ The owner asked for a way into recovery or U-Boot by holding reset.
   program held the serial port.
 - A logged reboot after that: `factory_boot` "ok" for uboot and for kernel and romfs,
   image_2 booted, the overlay still had the new UUID.
+- The same `sysupgrade` once more with the UART logged from start to finish: kernel,
+  rootfs and table written, "sysupgrade successful", reboot, both MD5 checks "ok",
+  image_2 booted, configuration restored.
 
 ## Open
 

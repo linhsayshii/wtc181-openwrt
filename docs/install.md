@@ -252,13 +252,31 @@ Between the first erase and the table write the slot is invalid. A power cut the
 `factory_boot` boot stock and set `boot_flag` to 1. OpenWrt then has to be installed
 again with steps 5 to 9.
 
-Tested: two upgrades with the configuration kept, one while the slot still held the
-stock `normal_boot` and one with the reset-button `normal_boot_bak` in flash. After the
-second one `normal_boot_bak` and its MD5 in the table were unchanged, the overlay was a
-new file system (new UBIFS UUID) and the configuration files had the MD5 values from
-before. That run installed the firmware that was already running, and its UART output
-was not recorded. A reboot afterwards, with the UART logged, showed `factory_boot`
-print "ok" for both MD5 checks and boot image_2. Not tested: upgrade from LuCI, `-n`.
+Tested: three upgrades with the configuration kept, one while the slot still held the
+stock `normal_boot` and two with the reset-button `normal_boot_bak` in flash. The last
+two installed the firmware that was already running. After each, `normal_boot_bak` and
+its MD5 in the table were unchanged, the overlay was a new file system (new UBIFS UUID)
+and the configuration files had the MD5 values from before. Not tested: upgrade from
+LuCI, `-n`.
+
+The UART during the last run:
+
+    upgrade: Performing system upgrade...
+    Writing from /tmp/wtc181-fw/sysupgrade-tplink_wtc181-v2/kernel to owrt_kernel ...
+    Writing from /tmp/wtc181-fw/sysupgrade-tplink_wtc181-v2/root to owrt_rootfs ...
+    Writing from /tmp/wtc181-fw/table to fw_table_bak ...
+    image_2 slot written, MD5 c47f7c628f9a6549d85103a8e5b5d90d
+    UBIFS (ubi0:0): default file-system created
+    configuration saved
+    sysupgrade successful
+    reboot: Restarting system
+    ...
+    Dual image validation, to check image_2 now
+    verifying uboot partition...
+    ..ok
+    verifying kernel and romfs partition...
+    ....ok
+    Booting image_2(kernel_2)
 
 ## Bootloader copy only
 
