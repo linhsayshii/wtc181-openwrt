@@ -2,15 +2,21 @@
 """Build and check the OpenWrt files for the image_2 slot of the TP-Link WTC181 V2.
 
   wtc181_image2.py selftest
-  wtc181_image2.py build KERNEL_LZMA ROOT_SQUASHFS OUT_DIR [--vmlinux F] [--dtb F]
+  wtc181_image2.py build KERNEL_LZMA ROOT_SQUASHFS OUT_DIR [--vmlinux F] [--dtb F] [--stock-normal-boot]
 
 Writes nothing to the router. `build` produces one file per flash partition:
 
-  normal_boot_bak.bin   0x4580000  intact stock normal_boot (the slot holds a patched copy today)
-  fw_table_bak.bin      0x46c0000  stock image_2 table with new text base, entry and MD5
+  normal_boot_bak.bin   0x4580000  normal_boot with the reset-button recovery (wtc181_nbpatch.py)
+  fw_table_bak.bin      0x46c0000  stock image_2 table with new text base, entry and both MD5s
   owrt_kernel.bin       0x47c0000  LZMA kernel, 0xff padded to 4 MB
   owrt_rootfs.bin       0x4fc0000  squashfs, 0xff padded to 6 MB
   boot_flag_2.bin       0x4000000  selects image_2; write it last
+
+normal_boot_bak.bin and the MD5 at table+0x90 always belong together. By default both are
+made for the reset-button build of normal_boot, which is what an installed unit has in
+flash (docs/reset-button-recovery.md). --stock-normal-boot gives the untouched stock
+normal_boot and its MD5 instead. Never write a table next to the other normal_boot:
+factory_boot then rejects the slot and boots stock.
 
 Both halves of the tool follow the bootloader disassembly, not each other:
 
@@ -31,6 +37,8 @@ import lzma
 import os
 import struct
 import sys
+
+import wtc181_nbpatch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DUMP = os.path.join(ROOT, "mtd_backup", "full")
@@ -250,9 +258,16 @@ def selftest():
     print("selftest OK")
 
 
-def build(kernel_path, rootfs_path, out_dir, vmlinux=None, dtb=None):
+def build(kernel_path, rootfs_path, out_dir, vmlinux=None, dtb=None, stock_nb=False):
     selftest()
     print()
+    stock = dump("normal_boot.bin")
+    if stock_nb:
+        normal_boot = stock
+        print("[*] normal_boot_bak: stock normal_boot (no reset-button recovery)")
+    else:
+        normal_boot = wtc181_nbpatch.patch(stock)[0]      # refuses any other normal_boot build
+        print("[*] normal_boot_bak: reset-button build, MD5 %s" % hashlib.md5(normal_boot).hexdigest())
     kernel = open(kernel_path, "rb").read()
     rootfs = open(rootfs_path, "rb").read()
     assert kernel[:5] == STOCK_LZMA_HEAD, "kernel LZMA header differs from the stock one: " + kernel[:5].hex()
@@ -261,7 +276,7 @@ def build(kernel_path, rootfs_path, out_dir, vmlinux=None, dtb=None):
 
     nand = stock_nand()
     files = {
-        "normal_boot_bak.bin": (HALF + OFF_NORMAL_BOOT, dump("normal_boot.bin")),
+        "normal_boot_bak.bin": (HALF + OFF_NORMAL_BOOT, normal_boot),
         "owrt_kernel.bin": (HALF + OFF_KERNEL, pad(kernel, KERNEL_PART, "kernel")),
         "owrt_rootfs.bin": (HALF + OFF_ROOTFS, pad(rootfs, ROOTFS_PART, "rootfs")),
     }
@@ -300,6 +315,14 @@ def build(kernel_path, rootfs_path, out_dir, vmlinux=None, dtb=None):
         assert factory_boot_choose(nand) == (1, 1), "a corrupted %s was not caught" % name
         nand[off] ^= 1
     print("[+] one flipped byte in kernel or rootfs: factory_boot falls back to image_1 and rewrites boot_flag")
+    # Same for the table next to the other normal_boot (stock where patched is expected, or the reverse).
+    off, other = files["normal_boot_bak.bin"][0], stock if not stock_nb else wtc181_nbpatch.patch(stock)[0]
+    nand[off:off + BLOCK] = other
+    assert factory_boot_check(nand, 2) == (False, "verifying uboot partition... failed") and factory_boot_choose(nand) == (1, 1)
+    nand[off:off + BLOCK] = normal_boot
+    assert factory_boot_choose(nand) == (2, None)
+    print("[+] this table with the %s normal_boot instead: rejected at \"uboot\", falls back to image_1"
+          % ("stock" if not stock_nb else "reset-button"))
     try:
         print("\n".join(["[+] DTB inside the kernel:"] + ["    " + l for l in dtb_summary(info["dtb"])]))
     except ImportError:
@@ -318,10 +341,17 @@ def build(kernel_path, rootfs_path, out_dir, vmlinux=None, dtb=None):
             m.write("%-22s 0x%07x  0x%06x  %s\n" % (name, off, len(data), hashlib.md5(data).hexdigest()))
         m.write("\nkernel stream %d bytes (%.1f%% of 4 MB), squashfs %d bytes (%.1f%% of 6 MB)\n"
                 % (len(kernel), 100 * len(kernel) / KERNEL_PART, len(rootfs), 100 * len(rootfs) / ROOTFS_PART))
-        m.write("table bytes changed against the stock image_2 table: 0x%x..0x%x and 0x%x..0x%x\n"
-                % (T_TEXT, T_ENTRY + 3, T_MD5_FW, T_MD5_FW + 15))
-    assert set(diff) <= set(range(T_TEXT, T_ENTRY + 4)) | set(range(T_MD5_FW, T_MD5_FW + 16))
-    print("[+] table differs from the stock image_2 table only in text base/entry and the MD5 at +0xa0")
+        m.write("table bytes changed against the stock image_2 table: 0x%x..0x%x and 0x%x..0x%x%s\n"
+                % (T_TEXT, T_ENTRY + 3, T_MD5_FW, T_MD5_FW + 15,
+                   "" if stock_nb else ", plus 0x%x..0x%x" % (T_MD5_NB, T_MD5_NB + 15)))
+        m.write("normal_boot_bak is %s; fw_table_bak carries its MD5 at 0x%x. Write the two together.\n"
+                % ("the stock normal_boot" if stock_nb else "the reset-button build (tools/wtc181_nbpatch.py)", T_MD5_NB))
+    allowed = set(range(T_TEXT, T_ENTRY + 4)) | set(range(T_MD5_FW, T_MD5_FW + 16))
+    if not stock_nb:
+        allowed |= set(range(T_MD5_NB, T_MD5_NB + 16))
+    assert set(diff) <= allowed
+    print("[+] table differs from the stock image_2 table only in text base/entry and the MD5 at +0xa0%s"
+          % ("" if stock_nb else " and +0x90"))
     print(open(os.path.join(out_dir, "MANIFEST.txt")).read())
 
 
@@ -330,8 +360,10 @@ def main():
     if a[:1] == ["selftest"]:
         return selftest()
     if a[:1] == ["build"] and len(a) >= 4:
+        stock_nb = "--stock-normal-boot" in a
+        a = [x for x in a if x != "--stock-normal-boot"]
         opt = dict(zip(a[4::2], a[5::2]))
-        return build(a[1], a[2], a[3], opt.get("--vmlinux"), opt.get("--dtb"))
+        return build(a[1], a[2], a[3], opt.get("--vmlinux"), opt.get("--dtb"), stock_nb)
     raise SystemExit(__doc__)
 
 

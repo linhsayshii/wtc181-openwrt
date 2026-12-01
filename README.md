@@ -48,7 +48,7 @@ Details are in [docs/boot-chain.md](docs/boot-chain.md).
 |---|---|
 | [docs/hardware.md](docs/hardware.md) | Board facts: flash layout, ports, GPIOs, MACs |
 | [docs/boot-chain.md](docs/boot-chain.md) | Both bootloaders, the partition table, `boot_flag`, the locked prompt |
-| [docs/install.md](docs/install.md) | Install from stock, upgrade, go back to stock |
+| [docs/install.md](docs/install.md) | The full procedure: e-Link shell, dump, RAM boot, writing the slot and the bootloader copy, upgrade, going back |
 | [docs/recovery.md](docs/recovery.md) | Unbrick over UART, restore stock boot |
 | [docs/reset-button-recovery.md](docs/reset-button-recovery.md) | Patch for `normal_boot`: hold reset, boot a TFTP recovery image |
 | [docs/building.md](docs/building.md) | Build the images |
@@ -73,10 +73,14 @@ expect your own dumps in `mtd_backup/full/`.
    tables byte for byte.
 3. Boot the OpenWrt initramfs from RAM through the unlocked `factory_boot` prompt
    (`tools/ramboot.py`). This writes nothing.
-4. From that system, write the four slot partitions and create the UBI overlay.
+4. From that system, write the four slot partitions and create the UBI overlay. One of
+   the four is `normal_boot_bak`, image_2's copy of the second bootloader, in a build
+   that starts a TFTP recovery image when the reset button is held.
 5. Let `factory_boot` check the slot and boot the real kernel from RAM once
    (`tools/ramboot.py --check-image2`), still without changing `boot_flag`.
 6. Write `boot_flag` = 2 and reboot.
+
+`factory_boot`, the first bootloader, is never written.
 
 Each step with its checks is in [docs/install.md](docs/install.md).
 
@@ -89,6 +93,8 @@ Each step with its checks is in [docs/install.md](docs/install.md).
 - Do not label the squashfs partition `rootfs` in the device tree. The kernel would split
   a `rootfs_data` partition off its tail, OpenWrt would format it, and the MD5 would
   break.
+- `normal_boot_bak` and `fw_table_bak` are a pair: the table holds the MD5 of that
+  bootloader copy. Write one without the other and the router boots stock.
 - Do not run a stock firmware upgrade while OpenWrt is installed. The stock upgrade
   writes the image_2 slot.
 - A power cut during `sysupgrade` leaves the slot invalid. The router then boots stock,

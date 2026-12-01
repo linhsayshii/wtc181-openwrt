@@ -151,10 +151,10 @@ to finish the job ([install.md](install.md)).
 To go back, write the stock `normal_boot` and the previous table the same way. That was
 not tried.
 
-`tools/wtc181_image2.py build` still writes the stock `normal_boot` and its MD5 into the
-files it makes. When you use its `fw_table_bak.bin` on a unit that has the reset-button
-build, either write its `normal_boot_bak.bin` as well or run `wtc181_nbpatch.py table`
-on the table first. `sysupgrade` is not affected.
+`tools/wtc181_image2.py build` makes this pair by default: its `normal_boot_bak.bin` is
+the reset-button build and its `fw_table_bak.bin` carries that MD5. With
+`--stock-normal-boot` it makes the stock pair. Never write a table from one pair next
+to the `normal_boot_bak` of the other. `sysupgrade` keeps whatever pair is in flash.
 
 ## The TFTP server on macOS
 

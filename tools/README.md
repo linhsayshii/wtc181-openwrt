@@ -8,7 +8,7 @@ reverse-engineering scripts need `capstone`.
 
 | Script | What it does |
 |---|---|
-| `wtc181_image2.py` | Builds the files for the image_2 slot and checks them against a model of both bootloaders. `selftest` runs the model on the stock dumps |
+| `wtc181_image2.py` | Builds the files for the image_2 slot and checks them against a model of both bootloaders. The bootloader copy is the reset-button build unless `--stock-normal-boot` is given. `selftest` runs the model on the stock dumps |
 | `ramboot.py` | Stops `factory_boot`, unlocks its prompt and boots an image from RAM. `--check-image2` runs the bootloader's own MD5 check on the slot first. `--normal-boot` runs a `normal_boot` image from RAM instead |
 | `wtc181_nbpatch.py` | Adds the reset-button recovery to the stock `normal_boot` and puts the new MD5 into a partition table. Parts and sources are in `nbpatch/` |
 | `tftp_serve.py` | Read-only TFTP server for the recovery image, usable without sudo on macOS |
