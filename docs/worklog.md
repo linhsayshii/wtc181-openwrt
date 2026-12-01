@@ -128,6 +128,8 @@ The owner asked for a way into recovery or U-Boot by holding reset.
   the run: same MD5 for `normal_boot_bak`, table, kernel and rootfs, a new UBIFS UUID
   on the overlay, same MD5 for the kept configuration files. No UART log: a terminal
   program held the serial port.
+- A logged reboot after that: `factory_boot` "ok" for uboot and for kernel and romfs,
+  image_2 booted, the overlay still had the new UUID.
 
 ## Open
 

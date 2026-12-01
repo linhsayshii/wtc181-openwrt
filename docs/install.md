@@ -257,7 +257,8 @@ stock `normal_boot` and one with the reset-button `normal_boot_bak` in flash. Af
 second one `normal_boot_bak` and its MD5 in the table were unchanged, the overlay was a
 new file system (new UBIFS UUID) and the configuration files had the MD5 values from
 before. That run installed the firmware that was already running, and its UART output
-was not recorded. Not tested: upgrade from LuCI, `-n`.
+was not recorded. A reboot afterwards, with the UART logged, showed `factory_boot`
+print "ok" for both MD5 checks and boot image_2. Not tested: upgrade from LuCI, `-n`.
 
 ## Bootloader copy only
 
