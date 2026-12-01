@@ -76,6 +76,11 @@ Autoboot stops when the string `slp` arrives on the UART. This works on a warm r
 Sending it at power-on kept the router from starting at all; see the UART note in the
 README.
 
+The banner line "Press reset button to enter recovery mode" is only text. The autoboot
+function (0xa0218390) waits 300 ms for the stop string and nothing else, and no code in
+`factory_boot` reads the reset button on GPIO 8. Its recovery web server starts by
+itself only when no `bootcmd` is set.
+
 The prompt `MT7621 #` is locked. It accepts `go`, `reset`, `jmpaddr` and `printenv`.
 A hidden `goash` command unlocks it but needs a signature. `go` has no restriction, and
 that is the way in:
@@ -116,6 +121,17 @@ keeps the default `bootm 0x006c0000`. Its `bootm <table>`:
 4. jumps to the entry point from the table.
 
 There is no magic or MD5 check at this stage.
+
+Its commands are `nand`, `bootm`, `tftpboot`, `setenv`, `printenv` and `reset`; there is
+no `go`. The stop string is `slp` as well, but the default boot delay is 0 ms. Its delay
+loop compares raw 32-bit timer values (440 000 per ms), so a delay that runs past 2^32
+never ends.
+
+`factory_boot` does not use the uImage header of the partition beyond the word at +0x34
+(0x5000, the offset of U-Boot proper). It reads 0x20000 bytes from partition offset
+0x5000 to 0xa0800000 and jumps there. The last 0x2d00 bytes of the partition are empty
+and end up in RAM behind the image. [reset-button-recovery.md](reset-button-recovery.md)
+uses that space.
 
 ## What this means for an OpenWrt kernel
 

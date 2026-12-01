@@ -70,6 +70,10 @@ is changed. An untested idea for the worst case: power on with the wire unplugge
 it once the first messages appear, and send `slp` while `factory_boot` is still printing
 its "verifying" dots.
 
+A patched `normal_boot` that starts a TFTP recovery image when the reset button is held
+covers a slot whose MD5 is fine but whose system does not start. It is installed on this
+unit since 2026-12-01: [reset-button-recovery.md](reset-button-recovery.md).
+
 ## UART wiring
 
 The jumper wires on this setup were unreliable in one direction more than once. Before

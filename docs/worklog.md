@@ -94,7 +94,35 @@ The owner noticed five ports on a four-port router, no LED and identical MACs.
   router wrote is byte-identical to the one the offline tool builds from the same files.
 - Both buttons were pressed with logging handlers mounted over `/etc/rc.button`.
 
+## Reset-button recovery (2026-12-01)
+
+The owner asked for a way into recovery or U-Boot by holding reset.
+
+- `factory_boot` turned out to have no button code. Its "Press reset button" line is
+  only text; autoboot listens for `slp` and nothing else.
+- Patching `factory_boot` was dropped: block 0 has no fallback. The patch went into
+  `normal_boot` instead, whose MD5 in the slot table is ours to set.
+- First RAM run without the button: normal boot.
+- A script bug on the way: after a reboot the Mac had no route to the router yet, the
+  upload of the unlock stub went to another 192.168.1.1 on the Wi-Fi side, and `go`
+  then ran whatever was in RAM. The router hung and needed a power cycle. `ramboot.py`
+  now binds uploads to the wired interface and does not `go` after a failed upload.
+- Button held: the cave ran, but no TFTP data arrived. Same cause on the Mac: without
+  DHCP from the router, the route to 192.168.1.0/24 was gone. `tftp_serve.py` now
+  falls back to broadcasts.
+- After the failed load the router sat there with the LED red. The 10 s delay had
+  overflowed the bootloader's 32-bit timer compare. `slp` still gave the prompt. Fixed
+  with a 5 s delay and a timer reset.
+- Final runs from RAM: no button, normal boot; button with server, initramfs from TFTP;
+  button without a delivered image, normal boot after the timeouts.
+- The owner approved the flash write. `normal_boot_bak` and `fw_table_bak` were written
+  from OpenWrt and read back. Warm reboot: both MD5 checks "ok", normal boot. Power-on
+  with the button held: recovery image from TFTP. Reboot from there: normal boot.
+
 ## Open
+
+- `sysupgrade` with the reset-button `normal_boot_bak` in flash, and `slp` in its 5 s
+  window.
 
 - `sysupgrade` from LuCI and with `-n`.
 - Going back to stock by writing `boot_flag` from OpenWrt.

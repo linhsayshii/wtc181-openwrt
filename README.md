@@ -21,6 +21,7 @@ unit only. Addresses, offsets and MD5 values belong to its bootloader build
 | MAC addresses | same scheme as stock |
 | `sysupgrade` | works, tested with config kept; not tested from LuCI or with `-n` |
 | Going back to stock by rewriting `boot_flag` | not tested from OpenWrt |
+| Recovery by holding the reset button (patched `normal_boot`) | works, warm and cold; needs a TFTP server at 192.168.1.10 |
 
 ## How it boots
 
@@ -49,6 +50,7 @@ Details are in [docs/boot-chain.md](docs/boot-chain.md).
 | [docs/boot-chain.md](docs/boot-chain.md) | Both bootloaders, the partition table, `boot_flag`, the locked prompt |
 | [docs/install.md](docs/install.md) | Install from stock, upgrade, go back to stock |
 | [docs/recovery.md](docs/recovery.md) | Unbrick over UART, restore stock boot |
+| [docs/reset-button-recovery.md](docs/reset-button-recovery.md) | Patch for `normal_boot`: hold reset, boot a TFTP recovery image |
 | [docs/building.md](docs/building.md) | Build the images |
 | [docs/stock-root.md](docs/stock-root.md) | Root on the stock firmware through the e-Link client |
 | [docs/worklog.md](docs/worklog.md) | What was tried, in order, including the mistakes |

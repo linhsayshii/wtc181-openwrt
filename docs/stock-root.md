@@ -207,9 +207,10 @@ the router.
 
 - **Cracking the vendor root hash.** md5crypt; rockyou with rules, masks up to
   `?a` x5, `?d` x10, `?l` x7 and custom wordlists found nothing.
-- **Interrupting the bootloaders by key.** The first bootloader only looks at the reset
-  button for about 300 ms and the second autoboots after 0 ms. The stop string `slp` was
-  found later, in the disassembly.
+- **Interrupting the bootloaders by key or button.** The first bootloader waits 300 ms
+  and the second 0 ms, and both only accept a stop string. Neither reads the reset
+  button, whatever the banner says. The stop string `slp` was found later, in the
+  disassembly.
 - **Firmware upgrade.** `dms` checks an RSA signature over the whole image.
 - **Plugin install through the web API.** `install_plugin` needs a `plugin_id` from a
   table that only TLS-verified cloud replies fill.

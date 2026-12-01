@@ -9,7 +9,9 @@ reverse-engineering scripts need `capstone`.
 | Script | What it does |
 |---|---|
 | `wtc181_image2.py` | Builds the files for the image_2 slot and checks them against a model of both bootloaders. `selftest` runs the model on the stock dumps |
-| `ramboot.py` | Stops `factory_boot`, unlocks its prompt and boots an image from RAM. `--check-image2` runs the bootloader's own MD5 check on the slot first |
+| `ramboot.py` | Stops `factory_boot`, unlocks its prompt and boots an image from RAM. `--check-image2` runs the bootloader's own MD5 check on the slot first. `--normal-boot` runs a `normal_boot` image from RAM instead |
+| `wtc181_nbpatch.py` | Adds the reset-button recovery to the stock `normal_boot` and puts the new MD5 into a partition table. Parts and sources are in `nbpatch/` |
+| `tftp_serve.py` | Read-only TFTP server for the recovery image, usable without sudo on macOS |
 | `stock_dump.py` | Dumps every flash partition from the running stock firmware through the e-Link root shell |
 | `wtc181_uart.py` | Single steps at the `factory_boot` prompt: start its web server, unlock, send a command. `payload` writes `unlock_payload.bin` |
 | `uart_md.py` | Read RAM and NAND through the unlocked prompt (`md`, `nand read`) |

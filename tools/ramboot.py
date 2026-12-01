@@ -2,6 +2,8 @@
 """Boot an OpenWrt initramfs uImage on the WTC181 from RAM. Writes nothing to flash.
 
   ramboot.py RAW_KERNEL [--load ADDR] [--check-image2] [--reboot-via-elink VENV_PYTHON | --reboot-via-ssh | --at-prompt]
+  ramboot.py NORMAL_BOOT --normal-boot [--stage-only] [--reboot-via-ssh | --at-prompt]
+  ramboot.py --go-only [--watch SECONDS]
 
 RAW_KERNEL is the uncompressed kernel (vmlinux.bin + initramfs + appended DTB), linked
 and entered at 0x80001000. With --load ADDR the file is copied to ADDR and entered there
@@ -15,6 +17,13 @@ the kernel; `go 0x82000000` runs it. The stub copies the kernel to 0x80001000, r
 without touching boot_flag: a stub sets factory_boot's three slot variables to the
 image_2 offsets and calls its MD5 check (link 0xa0212988). The check must print "ok" for
 "uboot" and for "kernel and romfs". The script stops at the prompt if it does not.
+
+--normal-boot runs a normal_boot partition image (0x20000 bytes) the way factory_boot
+does: bytes from offset 0x5000 go to 0xa0800000 and are entered there. Use it to try a
+patched normal_boot (tools/wtc181_nbpatch.py) before it is written to flash. With
+--stage-only the script stops after the upload; `ramboot.py --go-only` then sends
+`go 0x82000000` and records the UART for --watch seconds (default 100). --log NAME picks
+the log file in logs/.
 
 Steps: (optional) reboot stock Linux through the e-Link RCE, stop factory_boot autoboot
 with its stop string "slp", unlock the prompt (go do_httpd -> upload stub -> go stub),
@@ -32,7 +41,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PORT, BAUD = "/dev/cu.usbserial-0001", 57600
 PROMPT = b"MT7621 #"
-LOG = os.path.join(ROOT, "logs", "openwrt_ramboot.log")
+LOG = os.path.join(ROOT, "logs", sys.argv[sys.argv.index("--log") + 1] if "--log" in sys.argv else "openwrt_ramboot.log")
 
 
 class Uart:
@@ -96,6 +105,45 @@ def build_payload(raw, out, LOAD=LOAD, ENTRY=ENTRY):
     return out
 
 
+def build_nb_payload(nb, out):
+    """Stub for --normal-boot: copy 0x20000 bytes, starting at offset 0x5000 of the partition
+    image, to 0xa0800000 (uncached, like factory_boot's NAND read) and jump there. What
+    factory_boot reads past the end of the partition is erased flash, so 0xff here."""
+    lui = lambda rt, v: 0x3C000000 | rt << 16 | (v & 0xFFFF)
+    ori = lambda rt, rs, v: 0x34000000 | rs << 21 | rt << 16 | (v & 0xFFFF)
+    addiu = lambda rt, rs, v: 0x24000000 | rs << 21 | rt << 16 | (v & 0xFFFF)
+    lw = lambda rt, rs: 0x8C000000 | rs << 21 | rt << 16
+    sw = lambda rt, rs: 0xAC000000 | rs << 21 | rt << 16
+    bne = lambda rs, rt, off: 0x14000000 | rs << 21 | rt << 16 | (off & 0xFFFF)
+    assert len(nb) == 0x20000 and nb[:4] == b"\x27\x05\x19\x56"
+    data = nb[0x5000:] + b"\xff" * 0x5000
+    src = STAGE + STUB_LEN
+    code = [
+        lui(T0, src >> 16), ori(T0, T0, src),
+        lui(T1, 0xA080),
+        lui(T2, (src + len(data)) >> 16), ori(T2, T2, src + len(data)),
+        lw(T3, T0), addiu(T0, T0, 4), sw(T3, T1), bne(T0, T2, -4), addiu(T1, T1, 4),
+        lui(T9, 0xA080),
+        0x00002021, 0x00002821, 0x00003021, 0x00003821,     # move a0..a3, zero
+        0x03200008, 0,                                      # jr t9 ; nop
+    ]
+    stub = b"".join(w.to_bytes(4, "little") for w in code).ljust(STUB_LEN, b"\0")
+    open(out, "wb").write(stub + data)
+    return out
+
+
+def go_and_watch(u, seconds):
+    u.s.write(b"go 0x82000000\r")
+    end = time.time() + seconds
+    while time.time() < end:
+        u.pump()
+    text = u.buf.decode("latin1")
+    i = text.rfind("go 0x82000000")
+    print(text[i:i + 6000])
+    if len(text) - i > 6000:
+        print("\n.....TAIL.....\n" + text[-1500:])
+
+
 def build_check_stub(out):
     """Stub for --check-image2: slot variables at runtime 0x87fc6d60 (kernel, table,
     normal_boot offsets, link 0xa022ed60..68), then a tail call into the check function at
@@ -118,10 +166,34 @@ def build_check_stub(out):
     return out
 
 
-def curl(path):
-    r = subprocess.run(["curl", "-sS", "--max-time", "180", "-o", "/dev/null", "-w", "%{http_code} %{size_upload}",
-                        "-F", "fileName=@" + path, "http://192.168.1.1/"], capture_output=True, text=True)
-    print("    curl:", r.stdout.strip(), r.stderr.strip(), flush=True)
+def wired_interface():
+    """Name of the interface that holds 192.168.1.10. Uploads are bound to it: right after
+    a reboot the link is down for a moment, and the system would route 192.168.1.1 through
+    another network instead."""
+    out = subprocess.run(["ifconfig"], capture_output=True, text=True).stdout
+    name = None
+    for line in out.splitlines():
+        if line and not line[0].isspace():
+            name = line.split(":")[0]
+        elif "inet 192.168.1.10 " in line:
+            return name
+    raise SystemExit("[!] no interface has 192.168.1.10")
+
+
+def curl(path, tries=40):
+    """Upload a file to factory_boot's web server. True when the whole file went out."""
+    size, iface = os.path.getsize(path), wired_interface()
+    for n in range(tries):
+        r = subprocess.run(["curl", "-sS", "--interface", iface, "--connect-timeout", "3", "--max-time", "180",
+                            "-o", "/dev/null", "-w", "%{http_code} %{size_upload}",
+                            "-F", "fileName=@" + path, "http://192.168.1.1/"], capture_output=True, text=True)
+        sent = r.stdout.split()[-1] if r.stdout.split() else "0"
+        if sent.isdigit() and int(sent) >= size:
+            print("    curl: %s (try %d, via %s)" % (r.stdout.strip(), n + 1, iface), flush=True)
+            return True
+        time.sleep(1)
+    print("    curl: upload failed: %s %s" % (r.stdout.strip(), r.stderr.strip()), flush=True)
+    return False
 
 
 def stop_and_unlock(u):
@@ -134,10 +206,12 @@ def stop_and_unlock(u):
 
     u.cmd("go 0x87fb1680", b"start infinite loop", 40)
     time.sleep(1)
-    curl(os.path.join(HERE, "unlock_payload.bin"))
+    sent = curl(os.path.join(HERE, "unlock_payload.bin"))
     time.sleep(2)
     u.s.write(b"\x03")
     u.expect(PROMPT, 15)
+    if not sent:                                   # nothing to jump to: `go` would run stale RAM
+        raise SystemExit("[!] unlock stub not uploaded; router left at the locked prompt (send `reset`)")
     u.cmd("go 0x82100000", b"Application terminated", 10)
     if "blocked" in u.cmd("version"):
         raise SystemExit("[!] unlock failed")
@@ -145,6 +219,13 @@ def stop_and_unlock(u):
 
 
 def main():
+    watch = int(sys.argv[sys.argv.index("--watch") + 1]) if "--watch" in sys.argv else 100
+    if "--go-only" in sys.argv:                # payload already staged by --stage-only
+        return go_and_watch(Uart(), watch)
+    if "--normal-boot" in sys.argv:
+        image = build_nb_payload(open(sys.argv[1], "rb").read(), os.path.join(ROOT, "openwrt", "work", "ramboot-nb-payload.bin"))
+        print("[*] payload: normal_boot image, entered at 0xa0800000", flush=True)
+        return stage_and_go(image, watch)
     load = int(sys.argv[sys.argv.index("--load") + 1], 16) if "--load" in sys.argv else LOAD
     raw = open(sys.argv[1], "rb").read()
     if not (load + len(raw) <= STAGE or load >= STAGE + STUB_LEN + len(raw)):
@@ -153,6 +234,10 @@ def main():
     print("[*] payload: %d bytes, copied to 0x%x and entered there" % (len(raw), load), flush=True)
     if "--build-only" in sys.argv:
         return
+    stage_and_go(image, watch)
+
+
+def stage_and_go(image, watch):
     u = Uart()
     at_prompt = "--at-prompt" in sys.argv      # router already sits at the unlocked factory_boot prompt
     if "--reboot-via-elink" in sys.argv:
@@ -185,10 +270,12 @@ def main():
         stub = build_check_stub(os.path.join(ROOT, "openwrt", "work", "check-image2-stub.bin"))
         u.cmd("httpd", b"start infinite loop", 40)
         time.sleep(1)
-        curl(stub)
+        sent = curl(stub)
         time.sleep(2)
         u.s.write(b"\x03")
         u.expect(PROMPT, 15)
+        if not sent:
+            raise SystemExit("[!] check stub not uploaded; stopped at the prompt")
         mark = len(u.buf)
         u.cmd("go 0x%x" % CHECK_ENTRY, b"Application terminated, rc = ", 180)
         end = time.time() + 1.5
@@ -202,24 +289,20 @@ def main():
 
     u.cmd("httpd", b"start infinite loop", 40)
     time.sleep(1)
-    curl(image)
+    sent = curl(image)
     time.sleep(6)
     u.s.write(b"\x03")
     u.expect(PROMPT, 20)
     head = u.cmd("md 82000000 4")
     want = open(image, "rb").read(16)
     words = " ".join("%08x" % int.from_bytes(want[i:i + 4], "little") for i in range(0, 16, 4))
-    if words not in head.lower():
+    if not sent or words not in head.lower():
         raise SystemExit("[!] image header in RAM does not match the file:\n" + head)
+    if "--stage-only" in sys.argv:
+        print("[+] image staged at 0x82000000; run `ramboot.py --go-only` to start it", flush=True)
+        return
     print("[+] image staged at 0x82000000, booting", flush=True)
-    u.s.write(b"go 0x82000000\r")
-    end = time.time() + 100
-    while time.time() < end:
-        u.pump()
-    text = u.buf.decode("latin1")
-    i = text.rfind("go 0x82000000")
-    print(text[i:i + 1800])
-    print("\n.....TAIL.....\n" + text[-1500:])
+    go_and_watch(u, watch)
 
 
 if __name__ == "__main__":

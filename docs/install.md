@@ -155,7 +155,10 @@ Between the first erase and the table write the slot is invalid. A power cut the
 `factory_boot` boot stock and set `boot_flag` to 1. OpenWrt then has to be installed
 again with steps 3 to 6.
 
-Tested: one upgrade with the configuration kept. Not tested: upgrade from LuCI, `-n`.
+Tested: one upgrade with the configuration kept. Not tested: upgrade from LuCI, `-n`,
+and an upgrade after `normal_boot_bak` was replaced by the reset-button build
+([reset-button-recovery.md](reset-button-recovery.md)). The script takes the
+`normal_boot` MD5 from the table that is in flash, so it should carry over.
 
 ## Go back to stock
 
